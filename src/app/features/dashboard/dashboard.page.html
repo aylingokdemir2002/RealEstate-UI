@@ -1,0 +1,274 @@
+<div class="dashboard-page min-h-screen text-slate-100">
+  <div class="dashboard-page__bg" aria-hidden="true">
+    <img
+      class="dashboard-page__bg-photo"
+      [src]="pageBackgroundUrl"
+      alt=""
+      loading="eager"
+      decoding="async"
+    />
+  </div>
+
+  @if (isInitialLoading()) {
+    <app-fullscreen-skeleton />
+  }
+
+  <div class="dashboard-page__content flex min-h-screen">
+    <aside class="dashboard-sidebar hidden w-20 flex-col items-center py-6 md:flex">
+      <div class="mb-6 rounded-xl bg-cyan-500/20 p-2 text-cyan-300">
+        <lucide-angular [img]="icons.Building2" class="size-5" />
+      </div>
+      <div class="flex flex-1 flex-col items-center gap-4 text-slate-400">
+        <button type="button" class="cursor-pointer rounded-lg bg-cyan-500/15 p-2 text-cyan-300" (click)="scrollToSection('dashboard-section')">
+          <lucide-angular [img]="icons.BarChart3" class="size-4" />
+        </button>
+        <button type="button" class="cursor-pointer rounded-lg p-2 transition hover:bg-slate-800" (click)="scrollToSection('predictor-section')">
+          <lucide-angular [img]="icons.Calculator" class="size-4" />
+        </button>
+        <button type="button" class="cursor-pointer rounded-lg p-2 transition hover:bg-slate-800" (click)="scrollToSection('stats-section')">
+          <lucide-angular [img]="icons.Brain" class="size-4" />
+        </button>
+      </div>
+      <button type="button" class="cursor-pointer rounded-lg p-2 text-slate-400 transition hover:bg-slate-800" (click)="scrollToSection('stats-section')">
+        <lucide-angular [img]="icons.Settings" class="size-4" />
+      </button>
+    </aside>
+
+    <main class="flex-1 p-4 md:p-8">
+      <header class="mb-6 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+        <div>
+          <h1 class="text-2xl font-semibold md:text-3xl">REDSS Gösterge Paneli</h1>
+          <p class="mt-1 text-sm text-slate-400">Yapay zekâ tabanlı gayrimenkul karar destek paneli</p>
+        </div>
+        <button
+          class="cursor-pointer inline-flex items-center justify-center gap-2 rounded-xl border border-cyan-500/40 bg-cyan-500/15 px-4 py-2 text-sm font-medium text-cyan-200 transition hover:bg-cyan-500/25 disabled:cursor-not-allowed disabled:opacity-50"
+          [disabled]="isBusy()"
+          (click)="requestRetrain()"
+        >
+          <lucide-angular [img]="icons.RefreshCw" class="size-4" />
+          Modeli Yeniden Eğit
+        </button>
+      </header>
+
+      <section id="dashboard-section" class="grid scroll-mt-24 gap-4 md:grid-cols-2 xl:grid-cols-4">
+        @for (card of kpiCards(); track card.title) {
+          <article class="dashboard-panel dashboard-panel--interactive cursor-pointer rounded-2xl p-4">
+            <p class="text-xs uppercase tracking-wide text-slate-400">{{ card.title }}</p>
+            <h2 class="mt-2 text-2xl font-semibold">{{ card.value }}</h2>
+            <p class="mt-1 text-xs text-slate-500">{{ card.subtitle }}</p>
+          </article>
+        }
+      </section>
+
+      <section class="mt-6 grid gap-4 xl:grid-cols-2">
+        <article class="dashboard-panel rounded-2xl p-4">
+          <h3 class="mb-3 text-sm font-medium text-slate-300">İlçe Ortalama Fiyat Haritası</h3>
+          <div class="h-72">
+            <canvas baseChart [type]="'bar'" [data]="heatmapData()" [options]="chartOptions"></canvas>
+          </div>
+        </article>
+        <article class="dashboard-panel rounded-2xl p-4">
+          <h3 class="mb-3 text-sm font-medium text-slate-300">Etki Faktörleri</h3>
+          <div class="h-72">
+            <canvas baseChart [type]="'bar'" [data]="impactData()" [options]="impactChartOptions()"></canvas>
+          </div>
+        </article>
+      </section>
+
+      <section id="predictor-section" class="dashboard-panel mt-6 scroll-mt-24 rounded-2xl p-4 md:p-6">
+        <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <h3 class="text-lg font-semibold">Akıllı Tahmin Formu</h3>
+          <div class="dashboard-panel dashboard-panel--nested inline-flex rounded-xl p-1 text-sm">
+            <button
+              class="cursor-pointer rounded-lg px-3 py-1.5 transition"
+              [class.bg-cyan-500]="mode() === 'estimate'"
+              [class.text-white]="mode() === 'estimate'"
+              [class.text-slate-300]="mode() !== 'estimate'"
+              (click)="setMode('estimate')"
+            >
+              Tahmin
+            </button>
+            <button
+              class="cursor-pointer rounded-lg px-3 py-1.5 transition"
+              [class.bg-cyan-500]="mode() === 'compare'"
+              [class.text-white]="mode() === 'compare'"
+              [class.text-slate-300]="mode() !== 'compare'"
+              (click)="setMode('compare')"
+            >
+              Karşılaştır
+            </button>
+          </div>
+        </div>
+
+        <form class="grid gap-4 md:grid-cols-2 xl:grid-cols-4" [formGroup]="form">
+          <label class="field">
+            <span>İlçe</span>
+            <select formControlName="districtId" data-control="districtId" [class.border-red-500]="isControlInvalid('districtId')" [class.shadow-[0_0_0_2px_rgba(239,68,68,0.2)]]="isControlInvalid('districtId')">
+              <option [ngValue]="null">Seçiniz</option>
+              @for (item of lookups()?.districts ?? []; track item.id) {
+                <option [ngValue]="item.id">{{ item.name }}</option>
+              }
+            </select>
+            @if (isControlInvalid('districtId')) {
+              <small class="text-xs text-red-400">{{ getControlError('districtId') }}</small>
+            }
+          </label>
+
+          <label class="field">
+            <span>Net m²</span>
+            <input type="number" formControlName="netSquareMeter" data-control="netSquareMeter" [class.border-red-500]="isControlInvalid('netSquareMeter')" [class.shadow-[0_0_0_2px_rgba(239,68,68,0.2)]]="isControlInvalid('netSquareMeter')" />
+            @if (isControlInvalid('netSquareMeter')) {
+              <small class="text-xs text-red-400">{{ getControlError('netSquareMeter') }}</small>
+            }
+          </label>
+          <label class="field">
+            <span>Oda Sayısı</span>
+            <input type="number" formControlName="roomCount" data-control="roomCount" [class.border-red-500]="isControlInvalid('roomCount')" [class.shadow-[0_0_0_2px_rgba(239,68,68,0.2)]]="isControlInvalid('roomCount')" />
+            @if (isControlInvalid('roomCount')) {
+              <small class="text-xs text-red-400">{{ getControlError('roomCount') }}</small>
+            }
+          </label>
+          <label class="field">
+            <span>Bina Yaşı</span>
+            <input type="number" formControlName="buildingAge" data-control="buildingAge" [class.border-red-500]="isControlInvalid('buildingAge')" [class.shadow-[0_0_0_2px_rgba(239,68,68,0.2)]]="isControlInvalid('buildingAge')" />
+            @if (isControlInvalid('buildingAge')) {
+              <small class="text-xs text-red-400">{{ getControlError('buildingAge') }}</small>
+            }
+          </label>
+          <label class="field">
+            <span>Bulunduğu Kat</span>
+            <input type="number" formControlName="floorValue" data-control="floorValue" [class.border-red-500]="isControlInvalid('floorValue')" [class.shadow-[0_0_0_2px_rgba(239,68,68,0.2)]]="isControlInvalid('floorValue')" />
+            @if (isControlInvalid('floorValue')) {
+              <small class="text-xs text-red-400">{{ getControlError('floorValue') }}</small>
+            }
+          </label>
+          <label class="field">
+            <span>Toplam Kat</span>
+            <input type="number" formControlName="totalFloors" data-control="totalFloors" [class.border-red-500]="isControlInvalid('totalFloors')" [class.shadow-[0_0_0_2px_rgba(239,68,68,0.2)]]="isControlInvalid('totalFloors')" />
+            @if (isControlInvalid('totalFloors')) {
+              <small class="text-xs text-red-400">{{ getControlError('totalFloors') }}</small>
+            }
+          </label>
+          <label class="field">
+            <span>Banyo Sayısı</span>
+            <input type="number" formControlName="bathroomCount" data-control="bathroomCount" [class.border-red-500]="isControlInvalid('bathroomCount')" [class.shadow-[0_0_0_2px_rgba(239,68,68,0.2)]]="isControlInvalid('bathroomCount')" />
+            @if (isControlInvalid('bathroomCount')) {
+              <small class="text-xs text-red-400">{{ getControlError('bathroomCount') }}</small>
+            }
+          </label>
+
+          <label class="field">
+            <span>Isıtma Türü</span>
+            <select formControlName="heatingTypeId" data-control="heatingTypeId" [class.border-red-500]="isControlInvalid('heatingTypeId')" [class.shadow-[0_0_0_2px_rgba(239,68,68,0.2)]]="isControlInvalid('heatingTypeId')">
+              <option [ngValue]="null">Seçiniz</option>
+              @for (item of lookups()?.heatingTypes ?? []; track item.id) {
+                <option [ngValue]="item.id">{{ item.name }}</option>
+              }
+            </select>
+            @if (isControlInvalid('heatingTypeId')) {
+              <small class="text-xs text-red-400">{{ getControlError('heatingTypeId') }}</small>
+            }
+          </label>
+
+          <label class="field">
+            <span>Mutfak Türü</span>
+            <select formControlName="kitchenTypeId" data-control="kitchenTypeId" [class.border-red-500]="isControlInvalid('kitchenTypeId')" [class.shadow-[0_0_0_2px_rgba(239,68,68,0.2)]]="isControlInvalid('kitchenTypeId')">
+              <option [ngValue]="null">Seçiniz</option>
+              @for (item of lookups()?.kitchenTypes ?? []; track item.id) {
+                <option [ngValue]="item.id">{{ item.name }}</option>
+              }
+            </select>
+            @if (isControlInvalid('kitchenTypeId')) {
+              <small class="text-xs text-red-400">{{ getControlError('kitchenTypeId') }}</small>
+            }
+          </label>
+
+          <label class="field">
+            <span>Park Tipi</span>
+            <select formControlName="parkingTypeId" data-control="parkingTypeId" [class.border-red-500]="isControlInvalid('parkingTypeId')" [class.shadow-[0_0_0_2px_rgba(239,68,68,0.2)]]="isControlInvalid('parkingTypeId')">
+              <option [ngValue]="null">Seçiniz</option>
+              @for (item of lookups()?.parkingTypes ?? []; track item.id) {
+                <option [ngValue]="item.id">{{ item.name }}</option>
+              }
+            </select>
+            @if (isControlInvalid('parkingTypeId')) {
+              <small class="text-xs text-red-400">{{ getControlError('parkingTypeId') }}</small>
+            }
+          </label>
+
+          @if (mode() === 'compare') {
+            <label class="field">
+              <span>Sizin Fiyatınız (TL)</span>
+              <input type="number" formControlName="userProposedPrice" data-control="userProposedPrice" [class.border-red-500]="isControlInvalid('userProposedPrice')" [class.shadow-[0_0_0_2px_rgba(239,68,68,0.2)]]="isControlInvalid('userProposedPrice')" />
+              @if (isControlInvalid('userProposedPrice')) {
+                <small class="text-xs text-red-400">{{ getControlError('userProposedPrice') }}</small>
+              }
+            </label>
+          }
+
+          <label class="field field-toggle"><span>Balkon</span><input type="checkbox" formControlName="hasBalcony" /></label>
+          <label class="field field-toggle"><span>Asansör</span><input type="checkbox" formControlName="hasElevator" /></label>
+          <label class="field field-toggle"><span>Site İçerisinde</span><input type="checkbox" formControlName="inSite" /></label>
+        </form>
+
+        <button
+          class="cursor-pointer mt-5 rounded-xl bg-violet-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-violet-500 disabled:cursor-not-allowed disabled:opacity-50"
+          [disabled]="predictLoading()"
+          (click)="predict()"
+        >
+          {{ predictLoading() ? 'Hesaplanıyor...' : 'Tahmini Hesapla' }}
+        </button>
+
+        <div class="dashboard-panel dashboard-panel--nested mt-6 rounded-xl p-4">
+          <p class="text-sm text-slate-400">Yapay Zekâ Sonucu</p>
+          @if (estimateResult()) {
+            <div class="mt-2 text-4xl font-semibold text-cyan-300">{{ formatCurrency(estimateResult()!.predictedPrice) }}</div>
+            <p class="mt-4 rounded-lg bg-slate-900/70 p-3 text-sm text-slate-300">Model, seçilen özelliklere göre tahmini satış değerini oluşturdu.</p>
+          } @else if (compareResult()) {
+            <div class="mt-2 text-4xl font-semibold text-cyan-300">{{ formatCurrency(compareResult()!.predictedPrice) }}</div>
+            <div class="mt-4 inline-flex rounded-full border px-3 py-1 text-xs font-medium" [ngClass]="resultBadgeClass(compareResult()!.status)">
+              {{ formatCompareStatus(compareResult()!.status) }}
+            </div>
+            <p class="mt-3 text-sm text-slate-300">{{ compareResult()!.analysis }}</p>
+          } @else {
+            <p class="mt-2 text-sm text-slate-500">Tahmin sonucunu görmek için formu doldurun.</p>
+          }
+        </div>
+      </section>
+
+      <section id="stats-section" class="mt-6 scroll-mt-24">
+        <div class="mb-4 flex items-center justify-between">
+          <h3 class="text-lg font-semibold">İlçe Keşfi</h3>
+          <p class="text-xs text-slate-500">Tüm ilçe görünümü</p>
+        </div>
+        <div class="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          @for (district of districtSummaries(); track district.districtId) {
+            <article
+              class="district-card group min-h-[200px] cursor-pointer overflow-hidden rounded-2xl bg-slate-950/70"
+            >
+              @if (hasDistrictCardImage(district.districtName)) {
+                <img
+                  class="district-card__image"
+                  [src]="districtCardImage(district.districtName)!"
+                  [alt]="district.districtName"
+                  loading="lazy"
+                />
+              }
+              <div class="district-card__overlay absolute inset-0 transition duration-300"></div>
+              <div class="relative z-10 flex h-full flex-col justify-between p-3">
+                <div>
+                  <p class="text-sm font-semibold">{{ district.districtName }}</p>
+                  <p class="mt-1 text-xs text-cyan-300">{{ formatCurrency(district.averagePrice) }}</p>
+                </div>
+                <div>
+                  <p class="text-[11px] text-slate-300">Analiz Edilen İlan: {{ district.listingCount }}</p>
+                  <p class="mt-1 text-[10px] text-slate-400 opacity-0 transition group-hover:opacity-100">Ayrıntıları Gör</p>
+                </div>
+              </div>
+            </article>
+          }
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
